@@ -20,4 +20,17 @@ describe('plugin locale dictionaries', () => {
     expect(dicts.zh['action.replaceLocal']).toBe('替换本地')
     expect(dicts.zh['dialog.title']).toBe('本地技能冲突')
   })
+
+  it('labels roles and recommends a capability profile for each role', () => {
+    expect(dicts.zh['roleLabel.general']).toBe('General')
+    expect(dicts.zh['roleLabel.poteto-agent']).toBe('Poteto Agent')
+    expect(dicts.zh['roleLabel.comment-sicko']).toBe('Comment Sicko')
+    expect(dicts.zh['roleLabel.readonly']).toBe('Readonly')
+    expect(dicts.zh['role.general']).toContain('综合能力')
+    expect(dicts.zh['role.poteto-agent']).toContain('代码能力')
+    expect(dicts.zh['role.comment-sicko']).toContain('审查分析')
+    expect(dicts.zh['role.readonly']).toContain('长上下文')
+    expect(dicts.en['roleLabel.general']).toBe('General')
+    expect(dicts.en['role.poteto-agent']).toContain('coding model')
+  })
 })

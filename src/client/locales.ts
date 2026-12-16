@@ -66,8 +66,16 @@ const uiEn: Record<UiKey, string> = {
 export type SkillLocaleKey = `skill.${KnownSkillName}`
 export type GroupLocaleKey = `group.${SkillGroup}`
 export type RoleLocaleKey = `role.${RoleName}`
-export type PstackLiteKey = UiKey | SkillLocaleKey | GroupLocaleKey | RoleLocaleKey
+export type RoleLabelLocaleKey = `roleLabel.${RoleName}`
+export type PstackLiteKey = UiKey | SkillLocaleKey | GroupLocaleKey | RoleLocaleKey | RoleLabelLocaleKey
 export type PstackLiteTranslate = (key: PstackLiteKey, params?: Record<string, string | number>) => string
+
+const ROLE_LABELS = {
+  'general': 'General',
+  'poteto-agent': 'Poteto Agent',
+  'comment-sicko': 'Comment Sicko',
+  'readonly': 'Readonly',
+} satisfies Record<RoleName, string>
 
 function buildDicts(language: 'zh' | 'en'): Record<PstackLiteKey, string> {
   const skills = Object.fromEntries(
@@ -78,22 +86,23 @@ function buildDicts(language: 'zh' | 'en'): Record<PstackLiteKey, string> {
   ) as Record<GroupLocaleKey, string>
   const roleDescriptions = {
     'general': language === 'zh'
-      ? '通用委派使用；默认跟随统一模型。'
-      : 'Used for general delegation; follows the unified model by default.',
+      ? '通用委派使用；默认跟随统一模型，推荐综合能力强的模型。'
+      : 'Used for general delegation; follows the unified model by default. A strong all-round model is recommended.',
     'poteto-agent': language === 'zh'
-      ? 'poteto-mode 实现委派使用的模型角色。'
-      : 'Model role for poteto-mode implementation delegates.',
+      ? 'poteto-mode 实现委派使用的模型角色；推荐代码能力强的模型。'
+      : 'Model role for poteto-mode implementation delegates; a strong coding model is recommended.',
     'comment-sicko': language === 'zh'
-      ? '注释审查委派使用的模型角色。'
-      : 'Model role for comment review delegates.',
+      ? '注释审查委派使用的模型角色；推荐审查分析能力强的模型。'
+      : 'Model role for comment review delegates; a strong review and analysis model is recommended.',
     'readonly': language === 'zh'
-      ? '只读研究委派使用的模型角色。'
-      : 'Model role for read-only research delegates.',
+      ? '只读研究委派使用的模型角色；推荐长上下文、成本低的模型。'
+      : 'Model role for read-only research delegates; a long-context, low-cost model is recommended.',
   } satisfies Record<RoleName, string>
   return {
     ...(language === 'zh' ? uiZh : uiEn),
     ...groups,
     ...Object.fromEntries(ROLE_NAMES.map(role => [`role.${role}`, roleDescriptions[role]])),
+    ...Object.fromEntries(ROLE_NAMES.map(role => [`roleLabel.${role}`, ROLE_LABELS[role]])),
     ...skills,
   } as Record<PstackLiteKey, string>
 }

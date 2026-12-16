@@ -285,7 +285,7 @@ export function PstackLiteSettings({ view, api, t }: PstackLiteSettingsProps): R
               return (
                 <li className="psl-row psl-roleRow" key={role}>
                   <span className="psl-rowText">
-                    <span className="psl-rowName">{role}</span>
+                    <span className="psl-rowName" title={role}>{t(`roleLabel.${role}`)}</span>
                     <span className="psl-rowMeta" title={description}>{description}</span>
                   </span>
                   <span className="psl-roleControl">
