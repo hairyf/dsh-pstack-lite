@@ -25,7 +25,7 @@ dsh plugin --profile <name> add dsh-pstack-lite
 - **按技能加载**：技能按功能分组，默认全部加载。关闭会从 `$DSH_HOME/skills` 移除该技能目录，重新打开即恢复。
 - **禁用插件**：技能文件保留在官方目录，DSH 继续加载；插件只撤下自己的更新入口与设置页。不修改 profile 配置，不注册技能提供器，不接管其他来源。
 
-状态与下载缓存位于 `$DSH_HOME/state/pstack-lite` 和 `$DSH_HOME/cache/pstack-lite`。
+状态与下载缓存位于 `$DSH_HOME/state/pstack-lite` 和 `$DSH_HOME/cache/pstack-lite`。解压使用系统 `tar`。如果 profile 里另有 pstack 技能来源，DSH 按官方优先级解析；本插件不会移除其他来源的副本。
 
 <details>
 <summary>有更新时的来源行</summary>
