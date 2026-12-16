@@ -24,3 +24,5 @@ dsh plugin --profile web add dsh-pstack-lite
 ## License
 
 [MIT](./LICENSE.md)
+
+Thanks to [pstack](https://github.com/backnotprop/pstack).
