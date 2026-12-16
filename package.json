@@ -1,9 +1,9 @@
 {
   "name": "dsh-pstack-lite",
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "packageManager": "pnpm@12.29.0",
-  "description": "Minimal pstack integration for DeepSeek Harness: commands in the / commands group, upstream skills in the official skills directory, per-skill switches, and local conflict replacement.",
+  "description": "Minimal pstack integration for DeepSeek Harness: grouped commands in the / menu, upstream skills in the official skills directory, per-skill switches, and local conflict replacement.",
   "author": "Hairy <wwu710632@gmail.com>",
   "license": "MIT",
   "homepage": "https://github.com/hairyf/dsh-pstack-lite#readme",
@@ -52,10 +52,8 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-commands",
-        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-input-trigger",
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-plugin-manager"
@@ -74,12 +72,12 @@
   "devDependencies": {
     "@antfu/eslint-config": "^9.1.0",
     "@deepseek-ai/cordis": "4.2.0-alpha.4",
-    "@deepseek-ai/dsh-api-session-controller": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-locale": "0.3.0-alpha.1",
-    "@deepseek-ai/dsh-client-ui-commands": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-conversation": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-input-trigger": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-layout": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-plugin-manager": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-slots": "0.3.0-alpha.1",
     "@types/node": "^26.1.1",

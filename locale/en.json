@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "PStack Lite",
-    "description": "Adds pstack commands to the / commands group and installs its upstream user-only skills. Supports per-skill switches, local conflict replacement, and source updates."
+    "description": "Adds grouped pstack commands to the / menu and installs its upstream user-only skills. Supports per-skill switches, local conflict replacement, and source updates."
   }
 }
