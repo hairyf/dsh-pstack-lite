@@ -360,6 +360,7 @@ export function createPstackAgentTools(runtime: AgentToolRuntime): ToolDefinitio
         ...(args.name === null ? {} : { name: args.name }),
         prompt: [{ type: 'text', text: args.prompt }],
         parent,
+        agentPreset: args.agentPreset,
         agentOptions: toAgentOptions(route),
         ...(maxDepth === undefined ? {} : { maxDepth }),
         signal: exec.signal,

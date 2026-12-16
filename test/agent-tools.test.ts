@@ -169,9 +169,20 @@ describe('subagent tool', () => {
     })
     await execute('subagent', runtime, { description: 'work', prompt: 'do it', agent_preset: 'poteto-agent' })
     expect(calls.starts[1]).toMatchObject({
+      agentPreset: 'poteto-agent',
       agentOptions: { provider: 'p2', model: 'm2', reasoningEffort: 'high' },
     })
     expect(calls.configs[0]).toEqual(defaultRoute)
+  })
+
+  it('passes the role as the DSH agent preset on the activation spec', async () => {
+    const { runtime, calls } = createRuntime({
+      roleSettings: { roles: roles({ 'poteto-agent': { provider: 'p2', model: 'm2' } }), allowAllProviders: false },
+    })
+    await execute('subagent', runtime, { description: 'work', prompt: 'do it', agent_preset: 'poteto-agent' })
+    await execute('subagent', runtime, { description: 'work', prompt: 'do it' })
+    expect(calls.starts[0]).toMatchObject({ agentPreset: 'poteto-agent' })
+    expect(calls.starts[1]).toMatchObject({ agentPreset: 'general' })
   })
 
   it('allows explicit routes only when all-provider access is on or the route is configured for a role', async () => {
