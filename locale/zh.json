@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "PStack Lite",
+    "description": "把上游 pstack 的仅用户调用技能安装到 DSH 官方技能目录。在插件页里开关每个技能的加载状态，并更新来源。"
+  }
+}
