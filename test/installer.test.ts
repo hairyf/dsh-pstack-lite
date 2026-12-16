@@ -3,6 +3,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { parseSkillFile } from '../src/lib/frontmatter'
 import { resolvePaths } from '../src/lib/home'
 import { PstackLiteInstaller } from '../src/lib/installer'
 
@@ -113,11 +114,21 @@ describe('pstack-lite installer', () => {
     expect(existsSync(join(fixture.paths.officialSkills, 'architect', 'SKILL.md'))).toBe(true)
     expect(existsSync(join(fixture.paths.officialSkills, 'setup-pstack'))).toBe(false)
     expect(existsSync(join(fixture.paths.officialSkills, 'model-skill'))).toBe(false)
+    expect(snapshot.skills.every(skill => skill.conflict === false)).toBe(true)
+    expect(snapshot.conflictsDismissed).toBe(true)
+
+    const installedSkill = parseSkillFile(await readFile(join(fixture.paths.officialSkills, 'poteto-mode', 'SKILL.md'), 'utf8'))
+    expect(installedSkill?.description).toBe('Skill poteto-mode')
+    expect(installedSkill?.modelInvocable).toBe(false)
+    expect(installedSkill?.userInvocable).toBe(true)
+    expect(await readFile(join(fixture.paths.officialSkills, 'poteto-mode', 'SKILL.md'), 'utf8'))
+      .toBe(await readFile(join(repo, 'skills', 'poteto-mode', 'SKILL.md'), 'utf8'))
 
     const state = JSON.parse(await readFile(fixture.paths.stateFile, 'utf8'))
     expect(state.commit).toBe('commit-1')
     expect(state.enabled).toEqual({ 'architect': true, 'poteto-mode': true })
     expect(state.owned.sort()).toEqual(['architect', 'poteto-mode'])
+    expect(state.dismissedConflicts).toEqual([])
   })
 
   it('toggles one skill without touching the source cache', async () => {
@@ -195,8 +206,174 @@ describe('pstack-lite installer', () => {
     const snapshot = await installer.snapshot()
 
     expect(snapshot.conflicts).toEqual(['architect'])
-    expect(snapshot.skills.map(skill => skill.name)).toEqual(['poteto-mode'])
+    expect(snapshot.conflictsDismissed).toBe(false)
+    expect(snapshot.skills.map(skill => [skill.name, skill.conflict, skill.enabled])).toEqual([
+      ['architect', true, true],
+      ['poteto-mode', false, true],
+    ])
     expect(await readFile(join(external, 'SKILL.md'), 'utf8')).toBe('user-owned skill')
+
+    const replaced = await installer.replaceLocal('architect')
+    expect(replaced.conflicts).toEqual([])
+    expect(replaced.conflictsDismissed).toBe(true)
+    expect(replaced.skills.find(skill => skill.name === 'architect')?.conflict).toBe(false)
+    expect(parseSkillFile(await readFile(join(external, 'SKILL.md'), 'utf8'))?.name).toBe('architect')
+  })
+
+  it('detects global and pstack source conflicts, keeps local copies after dismissal, and replaces them on demand', async () => {
+    const fixture = await makeFixture()
+    const repo = await fixtureRepo(fixture, 'repo', async (root) => {
+      await writeSkill(root, 'architect', { dmi: true })
+      await writeSkill(root, 'poteto-mode', { dmi: true })
+    })
+    fixture.archives.set('commit-1', repo)
+
+    const globalSkill = join(fixture.paths.globalSkills, 'architect')
+    await mkdir(globalSkill, { recursive: true })
+    await writeFile(join(globalSkill, 'SKILL.md'), '---\nname: architect\ndescription: local global skill\ndisable-model-invocation: true\n---\n', 'utf8')
+
+    const materialDir = join(fixture.paths.officialSkills, 'repos', 'git-pstack')
+    const extensionRoot = join(materialDir, 'repo', 'skills')
+    const extensionSkill = join(extensionRoot, 'poteto-mode')
+    await mkdir(extensionSkill, { recursive: true })
+    await writeFile(join(extensionSkill, 'SKILL.md'), '---\nname: poteto-mode\ndescription: local dsh skill\ndisable-model-invocation: true\n---\n', 'utf8')
+    const otherRoot = join(fixture.root, 'other-skills')
+    await mkdir(join(otherRoot, 'architect'), { recursive: true })
+    await writeFile(join(otherRoot, 'architect', 'SKILL.md'), '---\nname: architect\ndescription: other source\ndisable-model-invocation: true\n---\n', 'utf8')
+    const sourceState = {
+      skillRoots: [
+        { id: 'git-pstack', kind: 'git', label: 'backnotprop/pstack', url: 'https://github.com/backnotprop/pstack', roots: [extensionRoot], materialDir, addedAt: 1 },
+        { id: 'other', kind: 'local', label: 'other/repo', roots: [otherRoot], addedAt: 2 },
+      ],
+    }
+    await writeFile(fixture.paths.skillsStateFile, `${JSON.stringify(sourceState, null, 2)}\n`, 'utf8')
+
+    const installer = createInstaller(fixture)
+    await installer.start()
+    const snapshot = await installer.snapshot()
+    expect(snapshot.conflicts).toEqual(['architect', 'poteto-mode'])
+    expect(snapshot.conflictsDismissed).toBe(false)
+    expect(snapshot.skills.map(skill => [skill.name, skill.conflict])).toEqual([
+      ['architect', true],
+      ['poteto-mode', true],
+    ])
+    expect(existsSync(join(fixture.paths.officialSkills, 'architect'))).toBe(false)
+    expect(existsSync(join(fixture.paths.officialSkills, 'poteto-mode'))).toBe(false)
+    expect(await readFile(join(globalSkill, 'SKILL.md'), 'utf8')).toContain('local global skill')
+    expect(await readFile(join(extensionSkill, 'SKILL.md'), 'utf8')).toContain('local dsh skill')
+    expect(await readFile(join(otherRoot, 'architect', 'SKILL.md'), 'utf8')).toContain('other source')
+
+    const kept = await installer.keepLocal()
+    expect(kept.conflictsDismissed).toBe(true)
+    expect(kept.conflicts).toEqual(['architect', 'poteto-mode'])
+    expect(existsSync(globalSkill)).toBe(true)
+    expect(existsSync(extensionSkill)).toBe(true)
+
+    const restarted = createInstaller(fixture)
+    await restarted.start()
+    const afterRestart = await restarted.snapshot()
+    expect(afterRestart.conflictsDismissed).toBe(true)
+    expect(afterRestart.conflicts).toEqual(['architect', 'poteto-mode'])
+
+    const replacedOne = await restarted.replaceLocal('architect')
+    expect(replacedOne.conflicts).toEqual(['poteto-mode'])
+    expect(replacedOne.conflictsDismissed).toBe(true)
+    expect(replacedOne.skills.find(skill => skill.name === 'architect')?.conflict).toBe(false)
+    expect(existsSync(globalSkill)).toBe(false)
+    expect(existsSync(join(fixture.paths.officialSkills, 'architect', 'SKILL.md'))).toBe(true)
+    expect(parseSkillFile(await readFile(join(fixture.paths.officialSkills, 'architect', 'SKILL.md'), 'utf8'))?.description).toBe('Skill architect')
+    expect(existsSync(join(otherRoot, 'architect', 'SKILL.md'))).toBe(true)
+
+    const replacedRest = await restarted.replaceLocal('poteto-mode')
+    expect(replacedRest.conflicts).toEqual([])
+    expect(replacedRest.conflictsDismissed).toBe(true)
+    expect(replacedRest.skills.every(skill => !skill.conflict)).toBe(true)
+    expect(existsSync(extensionSkill)).toBe(false)
+    expect(existsSync(join(fixture.paths.officialSkills, 'poteto-mode', 'SKILL.md'))).toBe(true)
+  })
+
+  it('deletes local pstack skills and source registrations when replacing all', async () => {
+    const fixture = await makeFixture()
+    const repo = await fixtureRepo(fixture, 'repo', async (root) => {
+      await writeSkill(root, 'architect', { dmi: true })
+      await writeSkill(root, 'poteto-mode', { dmi: true })
+    })
+    fixture.archives.set('commit-1', repo)
+
+    const globalSkill = join(fixture.paths.globalSkills, 'architect')
+    await mkdir(globalSkill, { recursive: true })
+    await writeFile(join(globalSkill, 'SKILL.md'), 'user global skill', 'utf8')
+    const localOfficial = join(fixture.paths.officialSkills, 'poteto-mode')
+    await mkdir(localOfficial, { recursive: true })
+    await writeFile(join(localOfficial, 'SKILL.md'), 'user dsh skill', 'utf8')
+    const materialDir = join(fixture.paths.officialSkills, 'repos', 'git-pstack')
+    const extensionRoot = join(materialDir, 'repo', 'skills')
+    await mkdir(join(extensionRoot, 'architect'), { recursive: true })
+    await writeFile(join(extensionRoot, 'architect', 'SKILL.md'), 'local pstack source skill', 'utf8')
+    const otherRoot = join(fixture.root, 'other-skills')
+    await mkdir(join(otherRoot, 'keep-me'), { recursive: true })
+    await writeFile(join(otherRoot, 'keep-me', 'SKILL.md'), 'other source', 'utf8')
+    const sourceState = {
+      skillRoots: [
+        { id: 'git-pstack', kind: 'git', label: 'backnotprop/pstack', url: 'https://github.com/backnotprop/pstack', roots: [extensionRoot], materialDir, addedAt: 1 },
+        { id: 'other', kind: 'local', label: 'other/repo', roots: [otherRoot], addedAt: 2 },
+      ],
+      extra: 'keep me',
+    }
+    await writeFile(fixture.paths.skillsStateFile, `${JSON.stringify(sourceState, null, 2)}\n`, 'utf8')
+
+    const installer = createInstaller(fixture)
+    await installer.start()
+    const before = await installer.snapshot()
+    expect(before.conflicts).toEqual(['architect', 'poteto-mode'])
+    expect(before.conflictsDismissed).toBe(false)
+
+    const snapshot = await installer.replaceAllLocal()
+    expect(snapshot.conflicts).toEqual([])
+    expect(snapshot.conflictsDismissed).toBe(true)
+    expect(snapshot.skills.every(skill => !skill.conflict && skill.enabled)).toBe(true)
+    expect(snapshot.skills.map(skill => skill.name)).toEqual(['architect', 'poteto-mode'])
+    expect(existsSync(globalSkill)).toBe(false)
+    expect(existsSync(join(fixture.paths.officialSkills, 'poteto-mode', 'SKILL.md'))).toBe(true)
+    expect(parseSkillFile(await readFile(join(fixture.paths.officialSkills, 'poteto-mode', 'SKILL.md'), 'utf8'))?.name).toBe('poteto-mode')
+    expect(existsSync(materialDir)).toBe(false)
+    expect(existsSync(join(otherRoot, 'keep-me', 'SKILL.md'))).toBe(true)
+    const state = JSON.parse(await readFile(fixture.paths.skillsStateFile, 'utf8'))
+    expect(state.extra).toBe('keep me')
+    expect(state.skillRoots).toHaveLength(1)
+    expect(state.skillRoots[0].label).toBe('other/repo')
+  })
+
+  it('installs and updates skill files verbatim without rewriting their content', async () => {
+    const fixture = await makeFixture()
+    const repo1 = await fixtureRepo(fixture, 'repo-1', async (root) => {
+      await writeSkill(root, 'how', { dmi: true, description: 'Use for long upstream prose.', body: '# v1' })
+    })
+    const repo2 = await fixtureRepo(fixture, 'repo-2', async (root) => {
+      await writeSkill(root, 'how', { dmi: true, description: 'Use for long upstream prose.', body: '# v2' })
+    })
+    fixture.archives.set('commit-1', repo1)
+    fixture.archives.set('commit-2', repo2)
+    const first = createInstaller(fixture)
+    await first.start()
+    const cacheFile = join(fixture.paths.skillsCache, 'how', 'SKILL.md')
+    const officialFile = join(fixture.paths.officialSkills, 'how', 'SKILL.md')
+    expect(await readFile(cacheFile, 'utf8')).toBe(await readFile(join(repo1, 'skills', 'how', 'SKILL.md'), 'utf8'))
+    expect(await readFile(officialFile, 'utf8')).toBe(await readFile(join(repo1, 'skills', 'how', 'SKILL.md'), 'utf8'))
+    expect(parseSkillFile(await readFile(officialFile, 'utf8'))?.description).toBe('Use for long upstream prose.')
+
+    fixture.state.latest = 'commit-2'
+    await first.update()
+    expect(await readFile(cacheFile, 'utf8')).toBe(await readFile(join(repo2, 'skills', 'how', 'SKILL.md'), 'utf8'))
+    expect(await readFile(officialFile, 'utf8')).toBe(await readFile(join(repo2, 'skills', 'how', 'SKILL.md'), 'utf8'))
+
+    fixture.downloaded.length = 0
+    const second = createInstaller(fixture)
+    await second.start()
+    const snapshot = await second.snapshot()
+    expect(fixture.downloaded).toEqual([])
+    expect(snapshot.skills.find(skill => skill.name === 'how')?.description).toBe('Use for long upstream prose.')
+    expect(await readFile(officialFile, 'utf8')).toBe(await readFile(join(repo2, 'skills', 'how', 'SKILL.md'), 'utf8'))
   })
 
   it('reconciles missing enabled files and persists state across restarts without re-downloading', async () => {

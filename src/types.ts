@@ -2,6 +2,7 @@ export interface SkillView {
   name: string
   description: string
   enabled: boolean
+  conflict: boolean
 }
 
 export interface SourceView {
@@ -17,4 +18,5 @@ export interface Snapshot {
   source: SourceView
   skills: SkillView[]
   conflicts: string[]
+  conflictsDismissed: boolean
 }

@@ -1,17 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#2563EB"/>
-      <stop offset="1" stop-color="#0B1220"/>
+    <linearGradient id="psl-top" x1="18" y1="8" x2="18" y2="13.6" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#93C5FD"/>
+      <stop offset="1" stop-color="#60A5FA"/>
     </linearGradient>
-    <linearGradient id="top" x1="14" y1="0" x2="50" y2="0" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#BFDBFE"/>
+    <linearGradient id="psl-mid" x1="18" y1="14.2" x2="18" y2="19.8" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#60A5FA"/>
+      <stop offset="1" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="psl-bottom" x1="18" y1="20.4" x2="18" y2="26" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="psl-star" x1="24" y1="25" x2="29" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FCD34D"/>
+      <stop offset="1" stop-color="#F59E0B"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
-  <rect x="15" y="37" width="34" height="9" rx="4.5" fill="#60A5FA" opacity=".7"/>
-  <rect x="15" y="27" width="34" height="9" rx="4.5" fill="#93C5FD" opacity=".9"/>
-  <rect x="15" y="17" width="34" height="9" rx="4.5" fill="url(#top)"/>
-  <path d="M45.5 45.5l1.5 3 3.3.5-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.5 1.5-3z" fill="#FDE68A"/>
+  <rect x="7" y="8" width="22" height="5.6" rx="2.8" fill="url(#psl-top)"/>
+  <rect x="7" y="14.2" width="22" height="5.6" rx="2.8" fill="url(#psl-mid)"/>
+  <rect x="7" y="20.4" width="22" height="5.6" rx="2.8" fill="url(#psl-bottom)"/>
+  <path d="M45.5 45.5l1.5 3 3.3.5-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.5 1.5-3z" fill="url(#psl-star)" transform="translate(0.5 -1.5) scale(0.575)"/>
 </svg>

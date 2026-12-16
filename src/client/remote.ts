@@ -16,8 +16,12 @@ interface ConnectionLike {
 
 export interface PstackLiteApi {
   status: () => Promise<Snapshot>
+  state: () => Promise<Snapshot>
   update: () => Promise<Snapshot>
   setEnabled: (name: string, enabled: boolean) => Promise<Snapshot>
+  replaceLocal: (name: string) => Promise<Snapshot>
+  replaceAllLocal: () => Promise<Snapshot>
+  keepLocal: () => Promise<Snapshot>
 }
 
 export function createPstackLiteApi(ctx: Context): PstackLiteApi {
@@ -34,7 +38,11 @@ export function createPstackLiteApi(ctx: Context): PstackLiteApi {
   }
   return {
     status: () => invoke<Snapshot>('status'),
+    state: () => invoke<Snapshot>('state'),
     update: () => invoke<Snapshot>('update'),
     setEnabled: (name, enabled) => invoke<Snapshot>('setEnabled', { name, enabled }),
+    replaceLocal: name => invoke<Snapshot>('replaceLocal', { name }),
+    replaceAllLocal: () => invoke<Snapshot>('replaceAllLocal'),
+    keepLocal: () => invoke<Snapshot>('keepLocal'),
   }
 }

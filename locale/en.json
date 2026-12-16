@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "PStack Lite",
-    "description": "Installs the upstream user-only pstack skills into the official DSH skills directory. Switch which skills load and update the source from the plugin page."
+    "description": "Adds pstack commands to the / commands group and installs its upstream user-only skills. Supports per-skill switches, local conflict replacement, and source updates."
   }
 }

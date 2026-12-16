@@ -2,9 +2,9 @@ import type { SkillView, Snapshot } from '../types'
 import type { Paths } from './home'
 import type { UpstreamSkill } from './upstream'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { SOURCE_NAME, SOURCE_URL } from '../shared'
 import { parseSkillFile } from './frontmatter'
 import {
@@ -20,6 +20,7 @@ export interface StoredState {
   commit: string
   enabled: Record<string, boolean>
   owned: string[]
+  dismissedConflicts: string[]
 }
 
 export interface InstallerOptions {
@@ -30,8 +31,58 @@ export interface InstallerOptions {
   log?: (message: string) => void
 }
 
+interface LocalSkillSource {
+  roots: string[]
+  materialDir?: string
+  pstack: boolean
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function isPstackSource(url: unknown, label: unknown): boolean {
+  if (typeof url === 'string' && /github\.com\/backnotprop\/pstack(?:\.git)?\/?$/iu.test(url.trim()))
+    return true
+  return typeof label === 'string' && label.trim().toLowerCase() === 'backnotprop/pstack'
+}
+
+function readLocalSkillSources(paths: Paths): LocalSkillSource[] {
+  try {
+    const parsed = JSON.parse(readFileSync(paths.skillsStateFile, 'utf8')) as { skillRoots?: unknown }
+    if (!Array.isArray(parsed.skillRoots))
+      return []
+    return parsed.skillRoots.flatMap((entry) => {
+      if (typeof entry !== 'object' || entry === null)
+        return []
+      const record = entry as Record<string, unknown>
+      const roots = Array.isArray(record.roots) ? record.roots.filter((root): root is string => typeof root === 'string') : []
+      return [{
+        roots,
+        ...(typeof record.materialDir === 'string' ? { materialDir: record.materialDir } : {}),
+        pstack: isPstackSource(record.url, record.label),
+      }]
+    })
+  }
+  catch {
+    return []
+  }
+}
+
+function localSkillExists(root: string, name: string): boolean {
+  return existsSync(join(root, `${name}.md`)) || existsSync(join(root, name, 'SKILL.md'))
+}
+
+function isWithin(root: string, target: string): boolean {
+  const relativePath = relative(resolve(root), resolve(target))
+  return relativePath === '' || (!relativePath.startsWith('..') && !isAbsolute(relativePath))
+}
+
+async function removeSkillFiles(root: string, name: string): Promise<void> {
+  for (const target of [join(root, name), join(root, `${name}.md`)]) {
+    if (existsSync(target))
+      await rm(target, { recursive: true, force: true })
+  }
 }
 
 export class PstackLiteInstaller {
@@ -70,10 +121,7 @@ export class PstackLiteInstaller {
   private async initialize(): Promise<void> {
     this.state = await this.readState()
     if (this.state !== null && await this.cacheLooksValid()) {
-      await this.enqueue(async () => {
-        await this.syncMaterials(false)
-        await this.writeState()
-      })
+      await this.enqueue(() => this.reconcile())
       return
     }
     await this.enqueue(() => this.installLatest())
@@ -85,9 +133,16 @@ export class PstackLiteInstaller {
     return run
   }
 
+  private async reconcile(): Promise<void> {
+    if (this.state === null || !await this.cacheLooksValid())
+      return
+    await this.syncMaterials(false)
+    await this.writeState()
+  }
+
   async snapshot(options: { check?: boolean } = {}): Promise<Snapshot> {
     await this.start()
-    await this.queue
+    await this.enqueue(() => this.reconcile())
     if (options.check !== false || this.upstream === undefined)
       await this.refreshUpstream()
     return this.buildSnapshot()
@@ -99,8 +154,7 @@ export class PstackLiteInstaller {
       const latest = await this.fetchCommit()
       this.upstream = { latest }
       if (this.state?.commit === latest && await this.cacheLooksValid()) {
-        await this.syncMaterials(false)
-        await this.writeState()
+        await this.reconcile()
         this.installError = undefined
         return this.buildSnapshot()
       }
@@ -119,13 +173,149 @@ export class PstackLiteInstaller {
       if (!skills.some(skill => skill.name === name))
         throw new Error(`未知技能：${name}`)
       this.state.enabled[name] = enabled
-      await this.writeState()
       await this.syncMaterials(false)
       await this.writeState()
       if (this.upstream === undefined)
         await this.refreshUpstream()
       return this.buildSnapshot()
     })
+  }
+
+  async replaceLocal(name: string): Promise<Snapshot> {
+    await this.start()
+    return this.enqueue(async () => {
+      const skills = await this.readCachedSkills()
+      if (this.state === null || skills.length === 0)
+        throw new Error('技能尚未安装完成')
+      if (!skills.some(skill => skill.name === name))
+        throw new Error(`未知技能：${name}`)
+      await this.removeLocalCopies([name])
+      this.state.dismissedConflicts = this.state.dismissedConflicts.filter(item => item !== name)
+      await this.syncMaterials(false)
+      await this.writeState()
+      if (this.upstream === undefined)
+        await this.refreshUpstream()
+      return this.buildSnapshot()
+    })
+  }
+
+  async replaceAllLocal(): Promise<Snapshot> {
+    await this.start()
+    return this.enqueue(async () => {
+      const skills = await this.readCachedSkills()
+      if (this.state === null || skills.length === 0)
+        throw new Error('技能尚未安装完成')
+      const conflicts = [...this.detectLocalConflicts(skills.map(skill => skill.name))]
+      await this.removePstackSources()
+      await this.removeLocalCopies(conflicts)
+      this.state.dismissedConflicts = []
+      for (const skill of skills) {
+        if (!(skill.name in this.state.enabled))
+          this.state.enabled[skill.name] = true
+      }
+      await this.syncMaterials(false)
+      await this.writeState()
+      if (this.upstream === undefined)
+        await this.refreshUpstream()
+      return this.buildSnapshot()
+    })
+  }
+
+  async keepLocal(): Promise<Snapshot> {
+    await this.start()
+    return this.enqueue(async () => {
+      if (this.state === null)
+        throw new Error('技能尚未安装完成')
+      await this.syncMaterials(false)
+      this.state.dismissedConflicts = [...this.conflicts]
+      await this.writeState()
+      if (this.upstream === undefined)
+        await this.refreshUpstream()
+      return this.buildSnapshot()
+    })
+  }
+
+  private detectLocalConflicts(names: readonly string[]): Set<string> {
+    const conflicts = new Set<string>()
+    const state = this.state
+    if (state === null)
+      return conflicts
+    const owned = new Set(state.owned)
+    const sources = readLocalSkillSources(this.paths)
+      .filter(source => source.pstack)
+      .map(source => source.roots.filter(root => isWithin(this.paths.officialSkills, root) || isWithin(this.paths.globalSkills, root)))
+      .filter(roots => roots.length > 0)
+    for (const name of names) {
+      if (!owned.has(name) && localSkillExists(this.paths.officialSkills, name)) {
+        conflicts.add(name)
+        continue
+      }
+      if (localSkillExists(this.paths.globalSkills, name)) {
+        conflicts.add(name)
+        continue
+      }
+      if (sources.some(roots => roots.some(root => localSkillExists(root, name))))
+        conflicts.add(name)
+    }
+    return conflicts
+  }
+
+  private async removeLocalCopies(names: readonly string[]): Promise<void> {
+    const sources = readLocalSkillSources(this.paths).filter(source => source.pstack)
+    for (const name of names) {
+      if (this.state === null || !this.state.owned.includes(name))
+        await removeSkillFiles(this.paths.officialSkills, name)
+      await removeSkillFiles(this.paths.globalSkills, name)
+      for (const source of sources) {
+        for (const root of source.roots) {
+          if ((isWithin(this.paths.officialSkills, root) || isWithin(this.paths.globalSkills, root)) && resolve(root) !== resolve(this.paths.officialSkills) && resolve(root) !== resolve(this.paths.globalSkills))
+            await removeSkillFiles(root, name)
+        }
+      }
+    }
+  }
+
+  private async removePstackSources(): Promise<void> {
+    let data: Record<string, unknown>
+    try {
+      const parsed: unknown = JSON.parse(await readFile(this.paths.skillsStateFile, 'utf8'))
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+        return
+      data = parsed as Record<string, unknown>
+    }
+    catch {
+      return
+    }
+    if (!Array.isArray(data.skillRoots))
+      return
+    const kept: unknown[] = []
+    const removed: Array<{ roots: string[], materialDir?: string }> = []
+    for (const entry of data.skillRoots) {
+      if (typeof entry === 'object' && entry !== null) {
+        const record = entry as Record<string, unknown>
+        if (isPstackSource(record.url, record.label)) {
+          removed.push({
+            roots: Array.isArray(record.roots) ? record.roots.filter((root): root is string => typeof root === 'string') : [],
+            ...(typeof record.materialDir === 'string' ? { materialDir: record.materialDir } : {}),
+          })
+          continue
+        }
+      }
+      kept.push(entry)
+    }
+    if (removed.length === 0)
+      return
+    for (const source of removed) {
+      const targets = [source.materialDir, ...source.roots].filter((target): target is string => target !== undefined)
+      for (const target of targets) {
+        const insideManaged = (isWithin(this.paths.officialSkills, target) && resolve(target) !== resolve(this.paths.officialSkills))
+          || (isWithin(this.paths.globalSkills, target) && resolve(target) !== resolve(this.paths.globalSkills))
+        if (insideManaged && existsSync(target))
+          await rm(target, { recursive: true, force: true })
+      }
+    }
+    data.skillRoots = kept
+    await writeFile(this.paths.skillsStateFile, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
   }
 
   private async refreshUpstream(): Promise<void> {
@@ -157,8 +347,10 @@ export class PstackLiteInstaller {
       if (upstreamSkills.length === 0)
         throw new Error('上游没有可安装的仅用户调用技能')
       await mkdir(staging, { recursive: true })
-      for (const skill of upstreamSkills)
-        await cp(skill.dir, join(staging, skill.name), { recursive: true })
+      for (const skill of upstreamSkills) {
+        const target = join(staging, skill.name)
+        await cp(skill.dir, target, { recursive: true })
+      }
       await mkdir(dirname(this.paths.skillsCache), { recursive: true })
       await rm(this.paths.skillsCache, { recursive: true, force: true })
       await rename(staging, this.paths.skillsCache)
@@ -166,7 +358,13 @@ export class PstackLiteInstaller {
       const enabled: Record<string, boolean> = {}
       for (const skill of upstreamSkills)
         enabled[skill.name] = previous?.enabled[skill.name] ?? true
-      this.state = { version: 1, commit, enabled, owned: previous?.owned ?? [] }
+      this.state = {
+        version: 1,
+        commit,
+        enabled,
+        owned: previous?.owned ?? [],
+        dismissedConflicts: previous?.dismissedConflicts ?? [],
+      }
       await this.writeState()
       await this.syncMaterials(true)
       await this.writeState()
@@ -183,13 +381,13 @@ export class PstackLiteInstaller {
       return
     const cached = await this.readCachedSkills()
     const cachedNames = new Set(cached.map(skill => skill.name))
+    const conflicts = this.detectLocalConflicts(cached.map(skill => skill.name))
     const official = this.paths.officialSkills
     await mkdir(official, { recursive: true })
-    const conflicts: string[] = []
     for (const name of [...state.owned]) {
-      const stillManaged = cachedNames.has(name) && state.enabled[name] !== false
-      const target = join(official, name)
-      if (!stillManaged) {
+      const manageable = cachedNames.has(name) && state.enabled[name] !== false && !conflicts.has(name)
+      if (!manageable) {
+        const target = join(official, name)
         if (existsSync(target))
           await rm(target, { recursive: true, force: true })
         state.owned = state.owned.filter(owned => owned !== name)
@@ -198,19 +396,21 @@ export class PstackLiteInstaller {
     for (const skill of cached) {
       if (!(skill.name in state.enabled))
         state.enabled[skill.name] = true
+      if (conflicts.has(skill.name))
+        continue
+      const enabled = state.enabled[skill.name] !== false
       const target = join(official, skill.name)
       const owned = state.owned.includes(skill.name)
-      const enabled = state.enabled[skill.name] !== false
       const targetExists = existsSync(target)
-      if (targetExists && !owned) {
-        conflicts.push(skill.name)
-        continue
-      }
       if (!enabled) {
         if (owned && targetExists) {
           await rm(target, { recursive: true, force: true })
           state.owned = state.owned.filter(name => name !== skill.name)
         }
+        continue
+      }
+      if (targetExists && !owned) {
+        conflicts.add(skill.name)
         continue
       }
       const needsCopy = force || !owned || !targetExists || !existsSync(join(target, 'SKILL.md'))
@@ -226,7 +426,9 @@ export class PstackLiteInstaller {
       if (!cachedNames.has(name))
         delete state.enabled[name]
     }
-    this.conflicts = conflicts
+    state.owned = state.owned.filter(name => cachedNames.has(name))
+    state.dismissedConflicts = state.dismissedConflicts.filter(name => conflicts.has(name))
+    this.conflicts = [...conflicts].sort()
   }
 
   private async buildSnapshot(): Promise<Snapshot> {
@@ -236,13 +438,13 @@ export class PstackLiteInstaller {
     const conflictSet = new Set(this.conflicts)
     const skills: SkillView[] = installed === null
       ? []
-      : cached
-          .filter(skill => !conflictSet.has(skill.name))
-          .map(skill => ({
-            name: skill.name,
-            description: skill.description,
-            enabled: this.state?.enabled[skill.name] !== false,
-          }))
+      : cached.map(skill => ({
+          name: skill.name,
+          description: skill.description,
+          enabled: this.state?.enabled[skill.name] !== false,
+          conflict: conflictSet.has(skill.name),
+        }))
+    const dismissed = new Set(this.state?.dismissedConflicts ?? [])
     const error = this.upstream?.error ?? this.installError
     return {
       source: {
@@ -255,6 +457,7 @@ export class PstackLiteInstaller {
       },
       skills,
       conflicts: [...this.conflicts],
+      conflictsDismissed: this.conflicts.every(name => dismissed.has(name)),
     }
   }
 
@@ -295,7 +498,10 @@ export class PstackLiteInstaller {
           enabled[name] = value
       }
       const owned = parsed.owned.filter((name): name is string => typeof name === 'string')
-      return { version: 1, commit: parsed.commit, enabled, owned }
+      const dismissedConflicts = Array.isArray(parsed.dismissedConflicts)
+        ? parsed.dismissedConflicts.filter((name): name is string => typeof name === 'string')
+        : []
+      return { version: 1, commit: parsed.commit, enabled, owned, dismissedConflicts }
     }
     catch {
       return null

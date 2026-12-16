@@ -12,6 +12,10 @@ export class PstackLiteRemote {
     return this.installer.snapshot({ check: true })
   }
 
+  state(): Promise<Snapshot> {
+    return this.installer.snapshot({ check: false })
+  }
+
   update(): Promise<Snapshot> {
     return this.installer.update()
   }
@@ -19,17 +23,38 @@ export class PstackLiteRemote {
   setEnabled(name: string, enabled: boolean): Promise<Snapshot> {
     return this.installer.setEnabled(name, enabled)
   }
+
+  replaceLocal(name: string): Promise<Snapshot> {
+    return this.installer.replaceLocal(name)
+  }
+
+  replaceAllLocal(): Promise<Snapshot> {
+    return this.installer.replaceAllLocal()
+  }
+
+  keepLocal(): Promise<Snapshot> {
+    return this.installer.keepLocal()
+  }
 }
+
+const METHOD_NAMES = [
+  'status',
+  'state',
+  'update',
+  'setEnabled',
+  'replaceLocal',
+  'replaceAllLocal',
+  'keepLocal',
+] as const
 
 export function providePstackLiteRemote(ctx: Context, installer: PstackLiteInstaller): void {
   Object.defineProperty(PstackLiteRemote.prototype, REMOTE_METHODS, {
     value: Object.freeze({
       version: 1,
-      methods: Object.freeze([
-        Object.freeze({ method: 'status', invocation: Object.freeze({ kind: 'direct' }) }),
-        Object.freeze({ method: 'update', invocation: Object.freeze({ kind: 'direct' }) }),
-        Object.freeze({ method: 'setEnabled', invocation: Object.freeze({ kind: 'direct' }) }),
-      ]),
+      methods: Object.freeze(METHOD_NAMES.map(method => Object.freeze({
+        method,
+        invocation: Object.freeze({ kind: 'direct' }),
+      }))),
     }),
     enumerable: false,
     configurable: true,

@@ -1,14 +1,16 @@
 import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { ReactElement } from 'react'
 import type { SkillView, Snapshot } from '../types'
+import type { PstackLiteTranslate } from './locales'
 import type { PstackLiteApi } from './remote'
 import { useEffect, useMemo, useState } from 'react'
-import { describeSkill, groupSkills, SKILL_GROUP_LABELS } from '../catalogue'
+import { groupSkills, isKnownSkill } from '../catalogue'
 import { SOURCE_NAME, SOURCE_URL } from '../shared'
 import { GitHubIcon } from './github-icon'
 
 export interface PstackLiteSettingsProps extends PluginConfigViewProps {
   api: PstackLiteApi
+  t: PstackLiteTranslate
 }
 
 function shortHash(hash: string): string {
@@ -19,7 +21,11 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function PstackLiteSettings({ view, api }: PstackLiteSettingsProps): ReactElement | null {
+function skillDescription(skill: SkillView, t: PstackLiteTranslate): string {
+  return isKnownSkill(skill.name) ? t(`skill.${skill.name}`) : skill.description
+}
+
+export function PstackLiteSettings({ view, api, t }: PstackLiteSettingsProps): ReactElement | null {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [checking, setChecking] = useState(true)
   const [checkError, setCheckError] = useState<string | null>(null)
@@ -107,6 +113,20 @@ export function PstackLiteSettings({ view, api }: PstackLiteSettingsProps): Reac
     }
   }
 
+  const replaceLocal = async (skill: SkillView): Promise<void> => {
+    setPendingSkill(skill.name)
+    setActionError(null)
+    try {
+      setSnapshot(await api.replaceLocal(skill.name))
+    }
+    catch (error) {
+      setActionError(errorText(error))
+    }
+    finally {
+      setPendingSkill(null)
+    }
+  }
+
   const groups = useMemo(() => groupSkills(snapshot?.skills ?? []), [snapshot?.skills])
 
   if (view === 'summary')
@@ -124,27 +144,27 @@ export function PstackLiteSettings({ view, api }: PstackLiteSettingsProps): Reac
   if (updating) {
     action = (
       <button type="button" className="psl-button psl-button-primary" disabled>
-        {installed === null ? '安装中…' : '更新中…'}
+        {installed === null ? t('action.installing') : t('action.updating')}
       </button>
     )
   }
   else if (!checking) {
     if (snapshot === null) {
-      action = <button type="button" className="psl-button psl-button-outline" onClick={() => void refresh()}>重试</button>
+      action = <button type="button" className="psl-button psl-button-outline" onClick={() => void refresh()}>{t('action.retry')}</button>
     }
     else if (installed === null) {
-      action = <button type="button" className="psl-button psl-button-primary" onClick={() => void update()}>{sourceError === null ? '安装' : '重试'}</button>
+      action = <button type="button" className="psl-button psl-button-primary" onClick={() => void update()}>{sourceError === null ? t('action.install') : t('action.retry')}</button>
     }
     else if (outdated) {
-      action = <button type="button" className="psl-button psl-button-primary" onClick={() => void update()}>更新</button>
+      action = <button type="button" className="psl-button psl-button-primary" onClick={() => void update()}>{t('action.update')}</button>
     }
     else if (sourceError !== null) {
-      action = <button type="button" className="psl-button psl-button-outline" onClick={() => void refresh()}>重试</button>
+      action = <button type="button" className="psl-button psl-button-outline" onClick={() => void refresh()}>{t('action.retry')}</button>
     }
   }
 
   return (
-    <section className="psl-root" aria-label="PStack Lite 设置">
+    <section className="psl-root" aria-label={t('settings.label')}>
       <ul className="psl-list">
         <li className="psl-row">
           <a
@@ -152,7 +172,7 @@ export function PstackLiteSettings({ view, api }: PstackLiteSettingsProps): Reac
             href={SOURCE_URL}
             target="_blank"
             rel="noreferrer"
-            aria-label={`在 GitHub 打开 ${SOURCE_NAME}`}
+            aria-label={t('source.open', { source: SOURCE_NAME })}
             title={SOURCE_URL}
           >
             <GitHubIcon />
@@ -162,15 +182,15 @@ export function PstackLiteSettings({ view, api }: PstackLiteSettingsProps): Reac
             <span className="psl-sourceMeta">
               {installed !== null && <code className="psl-hash" title={installed}>{shortHash(installed)}</code>}
               {installed !== null && (checking || upToDate) && <span className="psl-dot" aria-hidden="true">·</span>}
-              {checking && <span className="psl-tip">检查中…</span>}
-              {upToDate && <span className="psl-tip">已是最新</span>}
+              {checking && <span className="psl-tip">{t('status.checking')}</span>}
+              {upToDate && <span className="psl-tip">{t('status.upToDate')}</span>}
               {!checking && outdated && installed !== null && latest !== null && (
                 <>
                   <span className="psl-arrow" aria-hidden="true">→</span>
                   <code className="psl-hash" title={latest}>{shortHash(latest)}</code>
                 </>
               )}
-              {!checking && installed === null && snapshot !== null && <span className="psl-tip">未安装</span>}
+              {!checking && installed === null && snapshot !== null && <span className="psl-tip">{t('status.notInstalled')}</span>}
             </span>
           </span>
           {action}
@@ -179,36 +199,49 @@ export function PstackLiteSettings({ view, api }: PstackLiteSettingsProps): Reac
 
       {sourceError !== null && <p className="psl-error" role="alert">{sourceError}</p>}
       {actionError !== null && <p className="psl-error" role="alert">{actionError}</p>}
-      {snapshot !== null && snapshot.conflicts.length > 0 && (
-        <p className="psl-note">
-          同名技能已存在，本插件未接管：
-          {snapshot.conflicts.join('、')}
-        </p>
-      )}
 
       {groups.map(({ group, skills }) => (
         <section className="psl-section" key={group}>
-          <h4 className="psl-sectionTitle">{SKILL_GROUP_LABELS[group]}</h4>
+          <h4 className="psl-sectionTitle">{t(`group.${group}`)}</h4>
           <ul className="psl-list">
-            {skills.map(skill => (
-              <li className="psl-row" key={skill.name}>
-                <span className="psl-rowText">
-                  <span className="psl-rowName">{skill.name}</span>
-                  <span className="psl-rowMeta" title={skill.description}>{describeSkill(skill)}</span>
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={skill.enabled}
-                  aria-label={`加载 ${skill.name}`}
-                  className="psl-switch"
-                  disabled={busy}
-                  onClick={() => void toggleSkill(skill, !skill.enabled)}
-                >
-                  <span className="psl-switch-thumb" />
-                </button>
-              </li>
-            ))}
+            {skills.map((skill) => {
+              const description = skillDescription(skill, t)
+              return (
+                <li className="psl-row" key={skill.name}>
+                  <span className="psl-rowText">
+                    <span className="psl-rowName">{skill.name}</span>
+                    <span className="psl-rowMeta" title={description}>{description}</span>
+                  </span>
+                  {skill.conflict
+                    ? (
+                        <span className="psl-actions">
+                          <span className="psl-conflict">{t('conflict.label')}</span>
+                          <button
+                            type="button"
+                            className="psl-button psl-button-outline"
+                            disabled={busy}
+                            onClick={() => void replaceLocal(skill)}
+                          >
+                            {pendingSkill === skill.name ? t('action.replacing') : t('action.replaceLocal')}
+                          </button>
+                        </span>
+                      )
+                    : (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={skill.enabled}
+                          aria-label={t('switch.load', { skill: skill.name })}
+                          className="psl-switch"
+                          disabled={busy}
+                          onClick={() => void toggleSkill(skill, !skill.enabled)}
+                        >
+                          <span className="psl-switch-thumb" />
+                        </button>
+                      )}
+                </li>
+              )
+            })}
           </ul>
         </section>
       ))}

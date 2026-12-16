@@ -9,6 +9,17 @@ export interface Paths {
   cacheDir: string
   skillsCache: string
   officialSkills: string
+  skillsStateFile: string
+  agentsHome: string
+  globalSkills: string
+}
+
+function expandHome(path: string, home: string): string {
+  return path === '~'
+    ? home
+    : path.startsWith('~/') || path.startsWith('~\\')
+      ? join(home, path.slice(2))
+      : path
 }
 
 export function resolveDshHome(
@@ -17,12 +28,16 @@ export function resolveDshHome(
 ): string {
   const raw = env.DSH_HOME?.trim()
   const path = raw === undefined || raw === '' ? join(home, '.dsh') : raw
-  const expanded = path === '~'
-    ? home
-    : path.startsWith('~/') || path.startsWith('~\\')
-      ? join(home, path.slice(2))
-      : path
-  return resolve(expanded)
+  return resolve(expandHome(path, home))
+}
+
+export function resolveAgentsHome(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  home: string = homedir(),
+): string {
+  const raw = env.DSH_AGENTS_HOME?.trim()
+  const path = raw === undefined || raw === '' ? join(home, '.agents') : raw
+  return resolve(expandHome(path, home))
 }
 
 export function resolvePaths(
@@ -32,12 +47,17 @@ export function resolvePaths(
   const dshHome = resolveDshHome(env, home)
   const stateDir = join(dshHome, 'state', 'pstack-lite')
   const cacheDir = join(dshHome, 'cache', 'pstack-lite')
+  const officialSkills = join(dshHome, 'skills')
+  const agentsHome = resolveAgentsHome(env, home)
   return {
     home: dshHome,
     stateDir,
     stateFile: join(stateDir, 'state.json'),
     cacheDir,
     skillsCache: join(cacheDir, 'skills'),
-    officialSkills: join(dshHome, 'skills'),
+    officialSkills,
+    skillsStateFile: join(officialSkills, 'state.json'),
+    agentsHome,
+    globalSkills: join(agentsHome, 'skills'),
   }
 }
