@@ -1,5 +1,7 @@
 import type { KnownSkillName, SkillGroup } from '../catalogue'
+import type { RoleName } from '../roles'
 import { SKILL_DESCRIPTIONS, SKILL_GROUP_LABELS, SKILL_GROUP_ORDER } from '../catalogue'
+import { ROLE_NAMES } from '../roles'
 
 export const NS = 'pstackLite' as const
 
@@ -23,6 +25,12 @@ const uiZh = {
   'dialog.question': '是否替换本地？删除本地并改由 DSH Pstack 插件管理。',
   'dialog.close': '关闭',
   'dialog.conflictsLabel': '冲突技能',
+  'tools.title': '子代理',
+  'tools.rolesHint': '角色只配置模型，不是 DSH 预设；未设置时跟随统一模型默认。',
+  'tools.defaultModel': '统一模型默认：{model}',
+  'tools.allowAllProviders': '允许模型访问所有可用提供商',
+  'tools.allowAllProvidersHelp': '关闭时只能使用角色已配置的模型；打开后模型可以访问全部可用提供商、模型和推理强度。',
+  'action.followDefault': '跟随默认',
 } as const
 
 type UiKey = keyof typeof uiZh
@@ -47,11 +55,18 @@ const uiEn: Record<UiKey, string> = {
   'dialog.question': 'Replace local copies? Delete them and let the DSH Pstack plugin manage these skills.',
   'dialog.close': 'Close',
   'dialog.conflictsLabel': 'Conflicting skills',
+  'tools.title': 'Subagent',
+  'tools.rolesHint': 'Roles only configure a model, not a DSH preset. Unset roles follow the unified-model default.',
+  'tools.defaultModel': 'Unified-model default: {model}',
+  'tools.allowAllProviders': 'Allow the model to access all available providers',
+  'tools.allowAllProvidersHelp': 'When off, only role-configured models are available; when on, all providers, models, and reasoning efforts are accessible.',
+  'action.followDefault': 'Use default',
 }
 
 export type SkillLocaleKey = `skill.${KnownSkillName}`
 export type GroupLocaleKey = `group.${SkillGroup}`
-export type PstackLiteKey = UiKey | SkillLocaleKey | GroupLocaleKey
+export type RoleLocaleKey = `role.${RoleName}`
+export type PstackLiteKey = UiKey | SkillLocaleKey | GroupLocaleKey | RoleLocaleKey
 export type PstackLiteTranslate = (key: PstackLiteKey, params?: Record<string, string | number>) => string
 
 function buildDicts(language: 'zh' | 'en'): Record<PstackLiteKey, string> {
@@ -61,9 +76,24 @@ function buildDicts(language: 'zh' | 'en'): Record<PstackLiteKey, string> {
   const groups = Object.fromEntries(
     SKILL_GROUP_ORDER.map(group => [`group.${group}`, SKILL_GROUP_LABELS[group][language]]),
   ) as Record<GroupLocaleKey, string>
+  const roleDescriptions = {
+    'general': language === 'zh'
+      ? '通用委派使用；默认跟随统一模型。'
+      : 'Used for general delegation; follows the unified model by default.',
+    'poteto-agent': language === 'zh'
+      ? 'poteto-mode 实现委派使用的模型角色。'
+      : 'Model role for poteto-mode implementation delegates.',
+    'comment-sicko': language === 'zh'
+      ? '注释审查委派使用的模型角色。'
+      : 'Model role for comment review delegates.',
+    'readonly': language === 'zh'
+      ? '只读研究委派使用的模型角色。'
+      : 'Model role for read-only research delegates.',
+  } satisfies Record<RoleName, string>
   return {
     ...(language === 'zh' ? uiZh : uiEn),
     ...groups,
+    ...Object.fromEntries(ROLE_NAMES.map(role => [`role.${role}`, roleDescriptions[role]])),
     ...skills,
   } as Record<PstackLiteKey, string>
 }

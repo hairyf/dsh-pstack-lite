@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "PStack Lite",
-    "description": "Adds grouped pstack commands to the / menu and installs its upstream user-only skills. Supports per-skill switches, local conflict replacement, and source updates."
+    "description": "Adds grouped pstack commands to the / menu and installs upstream user-only skills. In pstack sessions, replaces subagent tools with role-configured models and an optional all-provider switch. Supports per-skill switches and local conflict replacement."
   }
 }

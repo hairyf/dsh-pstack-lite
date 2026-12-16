@@ -1,9 +1,9 @@
 {
   "name": "dsh-pstack-lite",
   "type": "module",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "packageManager": "pnpm@12.29.0",
-  "description": "Minimal pstack integration for DeepSeek Harness: grouped commands in the / menu, upstream skills in the official skills directory, per-skill switches, and local conflict replacement.",
+  "description": "Minimal pstack integration for DeepSeek Harness: grouped commands, upstream skills, pstack-session subagent tools with four model roles, per-skill switches, and local conflict replacement.",
   "author": "Hairy <wwu710632@gmail.com>",
   "license": "MIT",
   "homepage": "https://github.com/hairyf/dsh-pstack-lite#readme",
@@ -38,7 +38,8 @@
     "dist",
     "docs",
     "icon.svg",
-    "locale"
+    "locale",
+    "src/main.css"
   ],
   "engines": {
     "node": ">=22.19.0",
@@ -56,9 +57,11 @@
         "@deepseek-ai/dsh-client-ui-input-trigger",
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-renderer",
-        "@deepseek-ai/dsh-client-ui-plugin-manager"
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-primitives"
       ]
-    }
+    },
+    "taiwind": "src/main.css"
   },
   "scripts": {
     "build": "tsdown",
@@ -72,6 +75,9 @@
   "devDependencies": {
     "@antfu/eslint-config": "^9.1.0",
     "@deepseek-ai/cordis": "4.2.0-alpha.4",
+    "@deepseek-ai/dsh-agent": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-agent-default-model": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-api-settings-controller": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-locale": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-conversation": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-input-trigger": "0.3.0-alpha.1",
@@ -80,9 +86,14 @@
     "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-alpha.1",
     "@deepseek-ai/dsh-client-ui-slots": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-llm": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-session": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-subagent": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-alpha.1",
     "@types/node": "^26.1.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "dsh-unified-model": "^0.8.1",
     "eslint": "^10.7.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

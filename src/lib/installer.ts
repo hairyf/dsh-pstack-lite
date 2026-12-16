@@ -1,3 +1,4 @@
+import type { AgentRoleSettings, ModelRoute, RoleName } from '../roles'
 import type { SkillView, Snapshot } from '../types'
 import type { Paths } from './home'
 import type { UpstreamSkill } from './upstream'
@@ -5,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { isRoleName, ROLE_NAMES } from '../roles'
 import { SOURCE_NAME, SOURCE_URL } from '../shared'
 import { parseSkillFile } from './frontmatter'
 import {
@@ -21,6 +23,8 @@ export interface StoredState {
   enabled: Record<string, boolean>
   owned: string[]
   dismissedConflicts: string[]
+  roles: Partial<Record<RoleName, ModelRoute>>
+  allowAllProviders: boolean
 }
 
 export interface InstallerOptions {
@@ -39,6 +43,43 @@ interface LocalSkillSource {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function parseStoredRoute(value: unknown): ModelRoute | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return undefined
+  const record = value as Record<string, unknown>
+  const provider = typeof record.provider === 'string' ? record.provider.trim() : ''
+  const model = typeof record.model === 'string' ? record.model.trim() : ''
+  if (provider === '' || model === '')
+    return undefined
+  const reasoningEffort = typeof record.reasoningEffort === 'string' ? record.reasoningEffort.trim() : ''
+  return {
+    provider,
+    model,
+    ...(reasoningEffort === '' ? {} : { reasoningEffort }),
+  }
+}
+
+function normalizeRouteInput(value: unknown): ModelRoute | null {
+  if (value === null || value === undefined)
+    return null
+  const route = parseStoredRoute(value)
+  if (route === undefined)
+    throw new Error('provider 和 model 必须同时提供')
+  return route
+}
+
+function emptyState(): StoredState {
+  return {
+    version: 1,
+    commit: '',
+    enabled: {},
+    owned: [],
+    dismissedConflicts: [],
+    roles: {},
+    allowAllProviders: false,
+  }
 }
 
 function isPstackSource(url: unknown, label: unknown): boolean {
@@ -235,6 +276,53 @@ export class PstackLiteInstaller {
     })
   }
 
+  async setRoleModel(role: RoleName, model: ModelRoute | null): Promise<Snapshot> {
+    await this.start()
+    return this.enqueue(async () => {
+      if (!isRoleName(role))
+        throw new Error(`未知角色：${String(role)}`)
+      const state = this.ensureState()
+      const route = normalizeRouteInput(model)
+      if (route === null)
+        delete state.roles[role]
+      else
+        state.roles[role] = route
+      await this.writeState()
+      return this.buildSnapshot()
+    })
+  }
+
+  async setAllowAllProviders(enabled: boolean): Promise<Snapshot> {
+    await this.start()
+    return this.enqueue(async () => {
+      if (typeof enabled !== 'boolean')
+        throw new Error('无效的提供商访问开关')
+      const state = this.ensureState()
+      state.allowAllProviders = enabled
+      await this.writeState()
+      return this.buildSnapshot()
+    })
+  }
+
+  async roleSettings(): Promise<AgentRoleSettings> {
+    await this.start()
+    const state = this.state
+    const roles = {} as Record<RoleName, ModelRoute | null>
+    for (const role of ROLE_NAMES) {
+      const route = state?.roles[role]
+      roles[role] = route === undefined ? null : { ...route }
+    }
+    return {
+      roles,
+      allowAllProviders: state?.allowAllProviders === true,
+    }
+  }
+
+  private ensureState(): StoredState {
+    this.state ??= emptyState()
+    return this.state
+  }
+
   private detectLocalConflicts(names: readonly string[]): Set<string> {
     const conflicts = new Set<string>()
     const state = this.state
@@ -364,6 +452,8 @@ export class PstackLiteInstaller {
         enabled,
         owned: previous?.owned ?? [],
         dismissedConflicts: previous?.dismissedConflicts ?? [],
+        roles: previous?.roles ?? {},
+        allowAllProviders: previous?.allowAllProviders ?? false,
       }
       await this.writeState()
       await this.syncMaterials(true)
@@ -433,7 +523,7 @@ export class PstackLiteInstaller {
 
   private async buildSnapshot(): Promise<Snapshot> {
     const cached = await this.readCachedSkills()
-    const installed = this.state !== null && cached.length > 0 ? this.state.commit : null
+    const installed = this.state !== null && this.state.commit !== '' && cached.length > 0 ? this.state.commit : null
     const latest = this.upstream?.latest ?? null
     const conflictSet = new Set(this.conflicts)
     const skills: SkillView[] = installed === null
@@ -458,6 +548,11 @@ export class PstackLiteInstaller {
       skills,
       conflicts: [...this.conflicts],
       conflictsDismissed: this.conflicts.every(name => dismissed.has(name)),
+      roles: ROLE_NAMES.map(role => ({
+        name: role,
+        model: this.state?.roles[role] === undefined ? null : { ...this.state.roles[role] },
+      })),
+      allowAllProviders: this.state?.allowAllProviders === true,
     }
   }
 
@@ -501,7 +596,24 @@ export class PstackLiteInstaller {
       const dismissedConflicts = Array.isArray(parsed.dismissedConflicts)
         ? parsed.dismissedConflicts.filter((name): name is string => typeof name === 'string')
         : []
-      return { version: 1, commit: parsed.commit, enabled, owned, dismissedConflicts }
+      const roles: Partial<Record<RoleName, ModelRoute>> = {}
+      if (typeof parsed.roles === 'object' && parsed.roles !== null && !Array.isArray(parsed.roles)) {
+        const rawRoles = parsed.roles as Record<string, unknown>
+        for (const role of ROLE_NAMES) {
+          const route = parseStoredRoute(rawRoles[role])
+          if (route !== undefined)
+            roles[role] = route
+        }
+      }
+      return {
+        version: 1,
+        commit: parsed.commit,
+        enabled,
+        owned,
+        dismissedConflicts,
+        roles,
+        allowAllProviders: parsed.allowAllProviders === true,
+      }
     }
     catch {
       return null

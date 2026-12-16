@@ -1,4 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
+import type { ModelRoute, RoleName } from '../roles'
 import type { Snapshot } from '../types'
 import { REMOTE_NAMESPACE } from '../shared'
 
@@ -22,6 +24,9 @@ export interface PstackLiteApi {
   replaceLocal: (name: string) => Promise<Snapshot>
   replaceAllLocal: () => Promise<Snapshot>
   keepLocal: () => Promise<Snapshot>
+  setRoleModel: (role: RoleName, model: ModelRoute | null) => Promise<Snapshot>
+  setAllowAllProviders: (enabled: boolean) => Promise<Snapshot>
+  modelCatalog: () => Promise<ModelCatalog>
 }
 
 export function createPstackLiteApi(ctx: Context): PstackLiteApi {
@@ -44,5 +49,8 @@ export function createPstackLiteApi(ctx: Context): PstackLiteApi {
     replaceLocal: name => invoke<Snapshot>('replaceLocal', { name }),
     replaceAllLocal: () => invoke<Snapshot>('replaceAllLocal'),
     keepLocal: () => invoke<Snapshot>('keepLocal'),
+    setRoleModel: (role, model) => invoke<Snapshot>('setRoleModel', { role, model }),
+    setAllowAllProviders: enabled => invoke<Snapshot>('setAllowAllProviders', { enabled }),
+    modelCatalog: () => invoke<ModelCatalog>('modelCatalog'),
   }
 }

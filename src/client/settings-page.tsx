@@ -1,10 +1,15 @@
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
 import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import type { ModelMetadataTable, ModelSelectionValue } from 'dsh-unified-model'
 import type { ReactElement } from 'react'
+import type { RoleName } from '../roles'
 import type { SkillView, Snapshot } from '../types'
 import type { PstackLiteTranslate } from './locales'
 import type { PstackLiteApi } from './remote'
+import { ModelSelect } from 'dsh-unified-model'
 import { useEffect, useMemo, useState } from 'react'
 import { groupSkills, isKnownSkill } from '../catalogue'
+import { ROLE_NAMES } from '../roles'
 import { SOURCE_NAME, SOURCE_URL } from '../shared'
 import { GitHubIcon } from './github-icon'
 
@@ -12,6 +17,15 @@ export interface PstackLiteSettingsProps extends PluginConfigViewProps {
   api: PstackLiteApi
   t: PstackLiteTranslate
 }
+
+const EMPTY_CATALOG: ModelCatalog = {
+  default: { provider: '', model: '' },
+  routableProviders: [],
+  groups: [],
+  failures: [],
+}
+
+const EMPTY_METADATA: ModelMetadataTable = {}
 
 function shortHash(hash: string): string {
   return hash.slice(0, 7)
@@ -32,6 +46,10 @@ export function PstackLiteSettings({ view, api, t }: PstackLiteSettingsProps): R
   const [actionError, setActionError] = useState<string | null>(null)
   const [updating, setUpdating] = useState(false)
   const [pendingSkill, setPendingSkill] = useState<string | null>(null)
+  const [savingRole, setSavingRole] = useState<RoleName | null>(null)
+  const [savingProviders, setSavingProviders] = useState(false)
+  const [catalog, setCatalog] = useState<ModelCatalog | null>(null)
+  const [catalogError, setCatalogError] = useState<string | null>(null)
 
   const refresh = async (): Promise<void> => {
     setChecking(true)
@@ -66,6 +84,18 @@ export function PstackLiteSettings({ view, api, t }: PstackLiteSettingsProps): R
       if (alive)
         setChecking(false)
     })
+    api.modelCatalog().then(
+      (next) => {
+        if (!alive)
+          return
+        setCatalog(next)
+        setCatalogError(null)
+      },
+      (error: unknown) => {
+        if (alive)
+          setCatalogError(errorText(error))
+      },
+    )
     return () => {
       alive = false
     }
@@ -127,6 +157,45 @@ export function PstackLiteSettings({ view, api, t }: PstackLiteSettingsProps): R
     }
   }
 
+  const saveRoleModel = async (role: RoleName, selection: ModelSelectionValue | null): Promise<boolean> => {
+    setSavingRole(role)
+    setActionError(null)
+    try {
+      const next = selection === null
+        ? null
+        : {
+            provider: selection.provider,
+            model: selection.model,
+            ...(selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort }),
+          }
+      setSnapshot(await api.setRoleModel(role, next))
+      return true
+    }
+    catch (error) {
+      setActionError(errorText(error))
+      return false
+    }
+    finally {
+      setSavingRole(null)
+    }
+  }
+
+  const toggleAllowAllProviders = async (enabled: boolean): Promise<void> => {
+    setSavingProviders(true)
+    setActionError(null)
+    setSnapshot(previous => previous === null ? previous : { ...previous, allowAllProviders: enabled })
+    try {
+      setSnapshot(await api.setAllowAllProviders(enabled))
+    }
+    catch (error) {
+      setSnapshot(previous => previous === null ? previous : { ...previous, allowAllProviders: !enabled })
+      setActionError(errorText(error))
+    }
+    finally {
+      setSavingProviders(false)
+    }
+  }
+
   const groups = useMemo(() => groupSkills(snapshot?.skills ?? []), [snapshot?.skills])
 
   if (view === 'summary')
@@ -138,7 +207,10 @@ export function PstackLiteSettings({ view, api, t }: PstackLiteSettingsProps): R
   const outdated = source?.outdated === true
   const sourceError = checkError ?? source?.error ?? null
   const upToDate = installed !== null && latest !== null && installed === latest && sourceError === null && !checking
-  const busy = updating || pendingSkill !== null
+  const busy = updating || pendingSkill !== null || savingRole !== null || savingProviders
+  const defaultModel = catalog !== null && catalog.default.provider !== '' && catalog.default.model !== ''
+    ? `${catalog.default.provider} / ${catalog.default.model}${catalog.default.reasoningEffort === undefined ? '' : ` · ${catalog.default.reasoningEffort}`}`
+    : null
 
   let action: ReactElement | null = null
   if (updating) {
@@ -199,6 +271,68 @@ export function PstackLiteSettings({ view, api, t }: PstackLiteSettingsProps): R
 
       {sourceError !== null && <p className="psl-error" role="alert">{sourceError}</p>}
       {actionError !== null && <p className="psl-error" role="alert">{actionError}</p>}
+
+      {snapshot !== null && (
+        <section className="psl-section">
+          <h4 className="psl-sectionTitle">{t('tools.title')}</h4>
+          <p className="psl-note">{t('tools.rolesHint')}</p>
+          {defaultModel !== null && <p className="psl-note">{t('tools.defaultModel', { model: defaultModel })}</p>}
+          {catalogError !== null && <p className="psl-error" role="alert">{catalogError}</p>}
+          <ul className="psl-list">
+            {ROLE_NAMES.map((role) => {
+              const model = snapshot.roles.find(item => item.name === role)?.model ?? null
+              const description = t(`role.${role}`)
+              return (
+                <li className="psl-row psl-roleRow" key={role}>
+                  <span className="psl-rowText">
+                    <span className="psl-rowName">{role}</span>
+                    <span className="psl-rowMeta" title={description}>{description}</span>
+                  </span>
+                  <span className="psl-roleControl">
+                    {model !== null && (
+                      <button
+                        type="button"
+                        className="psl-button psl-button-outline"
+                        disabled={busy}
+                        onClick={() => void saveRoleModel(role, null)}
+                      >
+                        {t('action.followDefault')}
+                      </button>
+                    )}
+                    <ModelSelect
+                      variant="outline"
+                      catalog={catalog ?? EMPTY_CATALOG}
+                      metadata={EMPTY_METADATA}
+                      value={model}
+                      loading={catalog === null && catalogError === null}
+                      disabled={busy || catalog === null}
+                      reasoningSlider={false}
+                      onChange={selection => saveRoleModel(role, selection)}
+                    />
+                  </span>
+                </li>
+              )
+            })}
+            <li className="psl-row">
+              <span className="psl-rowText">
+                <span className="psl-rowName">{t('tools.allowAllProviders')}</span>
+                <span className="psl-rowMeta" title={t('tools.allowAllProvidersHelp')}>{t('tools.allowAllProvidersHelp')}</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={snapshot.allowAllProviders}
+                aria-label={t('tools.allowAllProviders')}
+                className="psl-switch"
+                disabled={busy}
+                onClick={() => void toggleAllowAllProviders(!snapshot.allowAllProviders)}
+              >
+                <span className="psl-switch-thumb" />
+              </button>
+            </li>
+          </ul>
+        </section>
+      )}
 
       {groups.map(({ group, skills }) => (
         <section className="psl-section" key={group}>

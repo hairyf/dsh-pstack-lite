@@ -25,6 +25,8 @@ function snapshot(enabled: Record<string, boolean> = {}): Snapshot {
     })),
     conflicts: [],
     conflictsDismissed: true,
+    roles: [],
+    allowAllProviders: false,
   }
 }
 

@@ -1,3 +1,5 @@
+import type { ModelRoute, RoleName } from './roles'
+
 export interface SkillView {
   name: string
   description: string
@@ -14,9 +16,16 @@ export interface SourceView {
   error?: string
 }
 
+export interface RoleView {
+  name: RoleName
+  model: ModelRoute | null
+}
+
 export interface Snapshot {
   source: SourceView
   skills: SkillView[]
   conflicts: string[]
   conflictsDismissed: boolean
+  roles: RoleView[]
+  allowAllProviders: boolean
 }

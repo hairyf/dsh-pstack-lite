@@ -29,5 +29,8 @@ export function trackSnapshots(api: PstackLiteApi, availability: SkillAvailabili
     replaceLocal: name => wrap(() => api.replaceLocal(name)),
     replaceAllLocal: () => wrap(() => api.replaceAllLocal()),
     keepLocal: () => wrap(() => api.keepLocal()),
+    setRoleModel: (role, model) => wrap(() => api.setRoleModel(role, model)),
+    setAllowAllProviders: enabled => wrap(() => api.setAllowAllProviders(enabled)),
+    modelCatalog: () => api.modelCatalog(),
   }
 }

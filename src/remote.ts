@@ -1,12 +1,18 @@
 import type { Context } from '@deepseek-ai/cordis'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
 import type { PstackLiteInstaller } from './lib/installer'
+import type { ModelRoute, RoleName } from './roles'
 import type { Snapshot } from './types'
+import { readModelCatalog } from './model-catalog'
 import { REMOTE_NAMESPACE } from './shared'
 
 const REMOTE_METHODS = '@deepseek-ai/dsh-typert-protocol/remote-methods'
 
 export class PstackLiteRemote {
-  constructor(private readonly installer: PstackLiteInstaller) {}
+  constructor(
+    private readonly installer: PstackLiteInstaller,
+    private readonly readCatalog: () => Promise<ModelCatalog>,
+  ) {}
 
   status(): Promise<Snapshot> {
     return this.installer.snapshot({ check: true })
@@ -35,6 +41,18 @@ export class PstackLiteRemote {
   keepLocal(): Promise<Snapshot> {
     return this.installer.keepLocal()
   }
+
+  setRoleModel(role: RoleName, model: ModelRoute | null): Promise<Snapshot> {
+    return this.installer.setRoleModel(role, model)
+  }
+
+  setAllowAllProviders(enabled: boolean): Promise<Snapshot> {
+    return this.installer.setAllowAllProviders(enabled)
+  }
+
+  modelCatalog(): Promise<ModelCatalog> {
+    return this.readCatalog()
+  }
 }
 
 const METHOD_NAMES = [
@@ -45,6 +63,9 @@ const METHOD_NAMES = [
   'replaceLocal',
   'replaceAllLocal',
   'keepLocal',
+  'setRoleModel',
+  'setAllowAllProviders',
+  'modelCatalog',
 ] as const
 
 export function providePstackLiteRemote(ctx: Context, installer: PstackLiteInstaller): void {
@@ -60,7 +81,7 @@ export function providePstackLiteRemote(ctx: Context, installer: PstackLiteInsta
     configurable: true,
     writable: false,
   })
-  const remote = new PstackLiteRemote(installer)
+  const remote = new PstackLiteRemote(installer, () => readModelCatalog(ctx))
   Reflect.set(remote, 'typertRemote', Object.freeze({
     service: remote,
     serviceKey: REMOTE_NAMESPACE,

@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { installAgentTools } from './agent-tools'
 import { resolvePaths } from './lib/home'
 import { PstackLiteInstaller } from './lib/installer'
 import { providePstackLiteRemote } from './remote'
@@ -12,5 +13,6 @@ export function apply(ctx: Context): void {
     log: message => console.warn(`[${PACKAGE_NAME}] ${message}`),
   })
   void installer.start()
+  installAgentTools(ctx, installer)
   providePstackLiteRemote(ctx, installer)
 }

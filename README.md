@@ -2,7 +2,7 @@
 
 <p align='center'><samp>把 pstack 的全部用户技能变成 DSH <code>/</code> 指令组。</samp></p>
 
-![指令组](./docs/command-groups.png)
+<img src="./docs/command-groups.png" width="360" alt="指令组">
 
 ## Usage
 

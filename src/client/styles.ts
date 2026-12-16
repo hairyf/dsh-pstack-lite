@@ -5,6 +5,8 @@ const CSS = `
 .psl-list{display:grid;gap:0;margin:0;padding:0;list-style:none;border:.5px solid var(--dsw-alias-border-l4,rgba(127,127,127,.25));border-radius:16px;overflow:hidden}
 .psl-row{display:flex;align-items:center;gap:12px;min-width:0;padding:10px 12px;border-top:.5px solid var(--dsw-alias-border-l4,rgba(127,127,127,.25))}
 .psl-row:first-child{border-top:0}
+.psl-roleRow{flex-wrap:wrap}
+.psl-roleControl{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 1 auto;min-width:0}
 .psl-sourceLink{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:28px;height:28px;border-radius:8px;color:var(--dsw-alias-label-secondary,inherit);text-decoration:none}
 .psl-sourceLink:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.08))}
 .psl-sourceLink:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4d6bfe);outline-offset:2px}

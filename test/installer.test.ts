@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { parseSkillFile } from '../src/lib/frontmatter'
 import { resolvePaths } from '../src/lib/home'
 import { PstackLiteInstaller } from '../src/lib/installer'
+import { ROLE_NAMES } from '../src/roles'
 
 interface SkillFixture {
   dmi?: boolean
@@ -399,6 +400,57 @@ describe('pstack-lite installer', () => {
     ])
     expect(existsSync(join(fixture.paths.officialSkills, 'poteto-mode', 'SKILL.md'))).toBe(true)
     expect(existsSync(join(fixture.paths.officialSkills, 'architect'))).toBe(false)
+  })
+
+  it('persists role model overrides and the provider access switch across updates', async () => {
+    const fixture = await makeFixture()
+    const repo1 = await fixtureRepo(fixture, 'repo-1', async (root) => {
+      await writeSkill(root, 'poteto-mode', { dmi: true })
+    })
+    const repo2 = await fixtureRepo(fixture, 'repo-2', async (root) => {
+      await writeSkill(root, 'poteto-mode', { dmi: true })
+      await writeSkill(root, 'swarm', { dmi: true })
+    })
+    fixture.archives.set('commit-1', repo1)
+    fixture.archives.set('commit-2', repo2)
+
+    const installer = createInstaller(fixture)
+    await installer.start()
+    const defaults = await installer.snapshot()
+    expect(defaults.roles).toEqual(ROLE_NAMES.map(name => ({ name, model: null })))
+    expect(defaults.allowAllProviders).toBe(false)
+
+    const override = { provider: 'deepseek-official', model: 'deepseek-chat', reasoningEffort: 'high' }
+    const withRole = await installer.setRoleModel('general', override)
+    expect(withRole.roles.find(role => role.name === 'general')?.model).toEqual(override)
+    expect(withRole.roles.filter(role => role.model !== null)).toHaveLength(1)
+    expect((await installer.roleSettings()).roles.general).toEqual(override)
+
+    const access = await installer.setAllowAllProviders(true)
+    expect(access.allowAllProviders).toBe(true)
+
+    fixture.state.latest = 'commit-2'
+    const updated = await installer.update()
+    expect(updated.roles.find(role => role.name === 'general')?.model).toEqual(override)
+    expect(updated.allowAllProviders).toBe(true)
+
+    const restarted = createInstaller(fixture)
+    await restarted.start()
+    await restarted.snapshot()
+    const settings = await restarted.roleSettings()
+    expect(settings.roles).toMatchObject({
+      'general': override,
+      'poteto-agent': null,
+      'comment-sicko': null,
+      'readonly': null,
+    })
+    expect(settings.allowAllProviders).toBe(true)
+
+    await expect(restarted.setRoleModel('unknown' as never, override)).rejects.toThrow('未知角色')
+    await expect(restarted.setRoleModel('general', { provider: 'deepseek-official', model: '' })).rejects.toThrow('provider 和 model')
+    const cleared = await restarted.setRoleModel('general', null)
+    expect(cleared.roles.find(role => role.name === 'general')?.model).toBeNull()
+    expect((await restarted.roleSettings()).roles.general).toBeNull()
   })
 
   it('reports an install failure and recovers on retry', async () => {
