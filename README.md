@@ -4,8 +4,8 @@
   <samp>把 pstack 的全部用户技能变成 DSH <code>/</code> 指令组。</samp>
   <br>
   <br>
-  <a href='https://github.com/hairyf/dsh-pstack-lite'>
-    <img src='https://img.shields.io/github/package-json/v/hairyf/dsh-pstack-lite?color=333&labelColor=555&style=flat-square' alt='version'>
+  <a href='https://www.npmjs.com/package/dsh-pstack-lite'>
+    <img src='https://img.shields.io/npm/v/dsh-pstack-lite?color=333&labelColor=555&style=flat-square' alt='version'>
   </a>
 </p>
 

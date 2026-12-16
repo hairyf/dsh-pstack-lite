@@ -1,7 +1,7 @@
 {
   "name": "dsh-pstack-lite",
   "type": "module",
-  "version": "0.4.1",
+  "version": "0.1.0",
   "packageManager": "pnpm@12.29.0",
   "description": "Minimal pstack integration for DeepSeek Harness: grouped commands, upstream skills, pstack-session subagent tools with four model roles, per-skill switches, and local conflict replacement.",
   "author": "Hairy <wwu710632@gmail.com>",
@@ -70,7 +70,8 @@
     "prepack": "pnpm run build",
     "prepare": "pnpm run build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "release": "bumpp"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^9.1.0",
@@ -93,6 +94,7 @@
     "@types/node": "^26.1.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "bumpp": "^12.0.0",
     "dsh-unified-model": "^0.8.1",
     "eslint": "^10.7.0",
     "react": "^19.3.0",
