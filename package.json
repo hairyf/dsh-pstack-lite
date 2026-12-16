@@ -1,7 +1,7 @@
 {
   "name": "dsh-pstack-lite",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packageManager": "pnpm@12.29.0",
   "description": "Minimal pstack integration for DeepSeek Harness: grouped commands, upstream skills, pstack-session subagent tools with four model roles, per-skill switches, and local conflict replacement.",
   "author": "Hairy <wwu710632@gmail.com>",
