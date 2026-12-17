@@ -103,15 +103,15 @@ function parameters(tool: ToolDefinition): Record<string, { enum?: unknown, defa
 }
 
 describe('agent tool arguments', () => {
-  it('defaults agent_preset to general and validates the role, name, and model pair', () => {
+  it('defaults subagent_type to general and validates the role, name, and model pair', () => {
     expect(parseSubagentArgs({ description: 'work', prompt: 'do it' })).toMatchObject({
-      agentPreset: 'general',
+      role: 'general',
       provider: null,
       model: null,
       reasoningEffort: null,
     })
-    expect(parseSubagentArgs({ description: 'work', prompt: 'do it', agent_preset: 'readonly' }).agentPreset).toBe('readonly')
-    expect(() => parseSubagentArgs({ description: 'work', prompt: 'do it', agent_preset: 'other' })).toThrow('agent_preset must be one of')
+    expect(parseSubagentArgs({ description: 'work', prompt: 'do it', subagent_type: 'readonly' }).role).toBe('readonly')
+    expect(() => parseSubagentArgs({ description: 'work', prompt: 'do it', subagent_type: 'other' })).toThrow('subagent_type must be one of')
     expect(() => parseSubagentArgs({ description: 'work', prompt: 'do it', provider: 'p1' })).toThrow('provider and model')
     expect(() => parseSubagentArgs({ description: 'work', prompt: 'do it', reasoning_effort: 'high' })).toThrow('reasoning_effort requires provider and model')
     expect(() => parseSubagentArgs({ description: 'work', prompt: 'do it', name: 'lead' })).toThrow('name must be')
@@ -133,12 +133,12 @@ describe('agent tool arguments', () => {
       'description',
       'name',
       'prompt',
-      'agent_preset',
+      'subagent_type',
       'provider',
       'model',
       'reasoning_effort',
     ])
-    expect(parameters(subagent).agent_preset).toMatchObject({ enum: [...ROLE_NAMES], default: 'general' })
+    expect(parameters(subagent).subagent_type).toMatchObject({ enum: [...ROLE_NAMES], default: 'general' })
     expect(Object.keys(parameters(toolByName(tools, 'list_subagent_models')))).toEqual(['provider', 'model'])
     expect(Object.keys(parameters(toolByName(tools, 'interrupt_agent')))).toEqual(['agent'])
   })
@@ -167,22 +167,22 @@ describe('subagent tool', () => {
       parent,
       agentOptions: defaultRoute,
     })
-    await execute('subagent', runtime, { description: 'work', prompt: 'do it', agent_preset: 'poteto-agent' })
+    await execute('subagent', runtime, { description: 'work', prompt: 'do it', subagent_type: 'poteto-agent' })
     expect(calls.starts[1]).toMatchObject({
-      agentPreset: 'poteto-agent',
       agentOptions: { provider: 'p2', model: 'm2', reasoningEffort: 'high' },
     })
     expect(calls.configs[0]).toEqual(defaultRoute)
   })
 
-  it('passes the role as the DSH agent preset on the activation spec', async () => {
+  it('never forwards the pstack role as a DSH agent preset id', async () => {
     const { runtime, calls } = createRuntime({
       roleSettings: { roles: roles({ 'poteto-agent': { provider: 'p2', model: 'm2' } }), allowAllProviders: false },
     })
-    await execute('subagent', runtime, { description: 'work', prompt: 'do it', agent_preset: 'poteto-agent' })
+    await execute('subagent', runtime, { description: 'work', prompt: 'do it', subagent_type: 'poteto-agent' })
     await execute('subagent', runtime, { description: 'work', prompt: 'do it' })
-    expect(calls.starts[0]).toMatchObject({ agentPreset: 'poteto-agent' })
-    expect(calls.starts[1]).toMatchObject({ agentPreset: 'general' })
+    expect(calls.starts[0]).not.toHaveProperty('agentPreset')
+    expect(calls.starts[0]).toMatchObject({ agentOptions: { provider: 'p2', model: 'm2' } })
+    expect(calls.starts[1]).not.toHaveProperty('agentPreset')
   })
 
   it('allows explicit routes only when all-provider access is on or the route is configured for a role', async () => {

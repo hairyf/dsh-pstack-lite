@@ -28,7 +28,7 @@ export interface AgentToolRuntime {
 export interface ParsedSubagentArgs {
   readonly description: string
   readonly prompt: string
-  readonly agentPreset: RoleName
+  readonly role: RoleName
   readonly name: string | null
   readonly provider: string | null
   readonly model: string | null
@@ -137,12 +137,12 @@ export function parseSubagentArgs(raw: unknown): ParsedSubagentArgs {
   if (prompt === null)
     throw new ToolArgsError(['prompt is required'])
 
-  const rawRole = record.agent_preset
-  let agentPreset: RoleName = DEFAULT_ROLE
+  const rawRole = record.subagent_type
+  let role: RoleName = DEFAULT_ROLE
   if (rawRole !== undefined && rawRole !== null) {
     if (!isRoleName(rawRole))
-      throw new ToolArgsError([`agent_preset must be one of: ${ROLE_NAMES.join(', ')}`])
-    agentPreset = rawRole
+      throw new ToolArgsError([`subagent_type must be one of: ${ROLE_NAMES.join(', ')}`])
+    role = rawRole
   }
 
   const name = nonEmptyString(record.name)
@@ -160,7 +160,7 @@ export function parseSubagentArgs(raw: unknown): ParsedSubagentArgs {
   return {
     description,
     prompt,
-    agentPreset,
+    role,
     name,
     provider,
     model,
@@ -268,7 +268,7 @@ export function createPstackAgentTools(runtime: AgentToolRuntime): ToolDefinitio
     name: SUBAGENT_TOOL,
     host: 'independent',
     description:
-      'Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation\'s context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes. `agent_preset` selects a pstack role whose configured model the child uses; it is not a DSH agent preset. `provider` and `model` override the role\'s model together; `reasoning_effort` is optional. When all-provider access is off, explicit model routes are limited to the models configured for these roles.',
+      'Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation\'s context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes. `subagent_type` selects a pstack model role whose configured model the child uses; it selects only the model, not a DSH agent preset. `provider` and `model` override the role\'s model together; `reasoning_effort` is optional. When all-provider access is off, explicit model routes are limited to the models configured for these roles.',
     parameters: {
       description: {
         type: 'string',
@@ -284,11 +284,11 @@ export function createPstackAgentTools(runtime: AgentToolRuntime): ToolDefinitio
         required: true,
         description: 'The complete, self-contained task for the subagent. It does not share this conversation\'s context, so include everything it needs.',
       },
-      agent_preset: {
+      subagent_type: {
         type: 'string',
         enum: [...ROLE_NAMES],
         default: DEFAULT_ROLE,
-        description: 'Role whose configured model the child uses. Defaults to general. This is a plugin role, not a DSH agent preset.',
+        description: 'pstack model role whose configured model the child uses. Defaults to general. It selects only the model; the child inherits your DSH preset.',
       },
       provider: {
         type: 'string',
@@ -340,7 +340,7 @@ export function createPstackAgentTools(runtime: AgentToolRuntime): ToolDefinitio
         }
       }
       else {
-        const roleRoute = resolveRoleRoute(settings, args.agentPreset, defaultRoute)
+        const roleRoute = resolveRoleRoute(settings, args.role, defaultRoute)
         if (roleRoute === null)
           throw new ToolContextUnavailableError('no model is available for this subagent role; configure the role model or the unified default model')
         route = roleRoute
@@ -354,13 +354,15 @@ export function createPstackAgentTools(runtime: AgentToolRuntime): ToolDefinitio
       exec.signal.throwIfAborted()
       const subagents = requireSubagents(runtime)
       const maxDepth = subagents.resolveMaxDepth()
+      // A pstack role is a model route only. DSH's `agentPreset` is a registered preset id
+      // (standard, chat, ...); passing a role name there fails with "Unknown agent preset".
+      // Omitting it makes the child join the parent's current preset revision instead.
       const started = await subagents.startActivation({
         provider: SUBAGENT_BACKEND,
         label: args.description,
         ...(args.name === null ? {} : { name: args.name }),
         prompt: [{ type: 'text', text: args.prompt }],
         parent,
-        agentPreset: args.agentPreset,
         agentOptions: toAgentOptions(route),
         ...(maxDepth === undefined ? {} : { maxDepth }),
         signal: exec.signal,
