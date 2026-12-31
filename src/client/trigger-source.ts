@@ -1,4 +1,4 @@
-import type { InputTriggerCandidate, InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { InputTriggerCandidate, InputTriggerSource } from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { PstackLiteTranslate } from './locales'
 import type { SkillAvailability } from './state'
 import { orderedSkillNames, skillGroup } from '../catalogue'
