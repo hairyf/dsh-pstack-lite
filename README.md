@@ -11,6 +11,10 @@
 
 <p align='center'><img src='./docs/command-groups.png' width='520' alt='指令组'></p>
 
+## Compatibility
+
+Requires DSH `>=0.4.0-rc.1 <0.5.0` (DSH 0.4.x with Cordis 4.3). DSH 0.3.x is no longer supported.
+
 ## Config
 
 技能按功能组开关。四个角色（General、Poteto Agent、Comment Sicko、Readonly）默认跟随统一模型，可分别替换。「允许模型访问所有可用提供商」默认关闭；使用过 pstack 命令的会话才启用子代理工具。
